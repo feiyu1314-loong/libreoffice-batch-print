@@ -19,6 +19,7 @@ from services.stats_service import StatsService
 from services.task_manager import task_manager,TaskStatus
 from ui.components import CustomHeaderView, CustomDelegateCell,CenteredCheckBoxDelegate
 from ui.settings_dialog import SettingsDialog
+from ui.about_dialog import AboutDialog
 from config.settings import STYLESHEET, FLAT_FILE_TYPES
 from utils.paper_utils import DocumentHelper
 from utils.status_type import StatusType
@@ -97,18 +98,25 @@ class MainWindow(QMainWindow):
         self.btn_del = QPushButton(_("MainWindow", "btn_delete_selected"))
         self.btn_del.setObjectName("btnDelFile")
         self.btn_del.setIcon(QIcon(":/images/resources/dustbin.png"))
-        self.btn_del.setIconSize(QSize(20,19))
-        for btn in [self.btn_add, self.btn_folder, self.btn_del]:
+        self.btn_del.setIconSize(QSize(20, 19))
+
+        self.btn_about = QPushButton(_("MainWindow", "btn_about"))
+        self.btn_about.setObjectName("btnAbout")
+        self.btn_about.setIcon(QIcon(":/images/resources/info.png"))
+
+        for btn in [self.btn_add, self.btn_folder, self.btn_del,self.btn_about]:
             btn.setCursor(Qt.PointingHandCursor)
 
         self.btn_add.clicked.connect(lambda: self.add_files('file'))
         self.btn_folder.clicked.connect(lambda: self.add_files('folder'))
         self.btn_del.clicked.connect(self.delete_selected)
+        self.btn_about.clicked.connect(self.show_about_dialog)
 
         toolbar_layout.addWidget(self.btn_add)
         toolbar_layout.addWidget(self.btn_folder)
         toolbar_layout.addWidget(self.btn_del)
         toolbar_layout.addStretch()
+        toolbar_layout.addWidget(self.btn_about)
 
         self.list_status_label = QLabel(_("MainWindow", "list_status_ready").format(count=0))
         self.list_status_label.setObjectName("listStatusLabel")
@@ -211,6 +219,12 @@ class MainWindow(QMainWindow):
         screen_center = self.screen().availableGeometry().center()
         frame_geometry.moveCenter(screen_center)
         self.move(frame_geometry.topLeft())
+
+    def show_about_dialog(self):
+        """打开独立封装的『关于』页面。"""
+        logger.debug("Open About dialog")
+        dialog = AboutDialog(self)
+        dialog.exec()
 
     def eventFilter(self, source, event):
         if (source is self.file_table.viewport() 

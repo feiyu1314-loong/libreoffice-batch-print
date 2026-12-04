@@ -5,6 +5,7 @@
         "btn_add_folder": "Add Folder",
         "btn_delete_selected": "Delete Selected",
         "list_status_ready": "Ready - Total {count} files",
+        "btn_about":"About",
         "btn_print": "Start Printing",
         "btn_cancel": "Cancel",
         "btn_ok":"OK",
@@ -117,6 +118,12 @@
         "converting": "Converting to PDF...",
         "rendering": "Rendering preview...",
         "complete": "Complete"
+    },
+    "AboutDialog": {
+        "window_title":"About",
+        "version_format":"Version:{version}",
+        "copyright_format":"Copyright © {year} libreoffice-batch-print contributors",
+        "app_description":"An open-source batch printing tool based on LibreOffice's document conversion and printing services, supporting multiple document formats such as PDF, Word, Excel, and PPT."
     },
     "PaperOrientation": {
         "auto": "Auto",

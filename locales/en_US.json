@@ -42,6 +42,7 @@
         "file_validation_summary":"Detected {count} file(s) with invalid format. Filtered out:",
         "file_validation_item":"• {name}\n  Reason: {reason}",
         "file_validation_more":"... and {count} more file(s) filtered.",
+        "file_error_invalid_extension":"Unsupported file extension: {ext}",
         "file_error_magic_type":"Actual type is: {mime}, which is not in the allowed list",
         "file_error_read_failure":"File read error: {error}",
         "filter_all_supported":"All Supported Documents",

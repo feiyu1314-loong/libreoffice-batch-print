@@ -42,6 +42,7 @@
         "file_validation_summary":"检测到 {count} 个文件格式异常，已自动过滤：",
         "file_validation_item":"• {name}\n  原因: {reason}",
         "file_validation_more":"... 还有 {count} 个文件被过滤。",
+        "file_error_invalid_extension":"不支持的文件后缀: {ext}",
         "file_error_magic_type":"真实类型为: {mime}，不在允许列表中",
         "file_error_read_failure":"文件读取错误: {error}",
         "filter_all_supported":"所有支持文档",

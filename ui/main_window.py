@@ -120,22 +120,30 @@ class MainWindow(QMainWindow):
 
         self.list_status_label = QLabel(_("MainWindow", "list_status_ready").format(count=0))
         self.list_status_label.setObjectName("listStatusLabel")
-        toolbar_layout.addWidget(self.list_status_label)
+        # toolbar_layout.addWidget(self.list_status_label)
 
         list_layout.addLayout(toolbar_layout)
-        # list_layout.addWidget(self.list_status_label)
 
         self.file_table = self.create_file_table()
         list_layout.addWidget(self.file_table)
 
+        status_container = QWidget()
+        status_container.setObjectName("statusContainer")
+        status_layout = QHBoxLayout(status_container)
+        status_layout.setContentsMargins(0, 0, 0, 0)
+        status_layout.addWidget(self.list_status_label)
+        status_layout.addStretch()
+        status_layout.addWidget(self.status_bar_label)
+
+        list_layout.addWidget(status_container)
         main_layout.addWidget(list_container, 1)
 
         # 底部按钮
         bottom_container = QWidget()
         bottom_container.setObjectName("bottomContainer")
         bottom_layout = QHBoxLayout(bottom_container)
-        bottom_layout.setContentsMargins(5, 3, 0, 10)
-        bottom_layout.addWidget(self.status_bar_label)
+        bottom_layout.setContentsMargins(5, 3, 0, 8)
+        # bottom_layout.addWidget(self.status_bar_label)
         bottom_layout.addStretch()
 
         self.btn_print = QPushButton(_("MainWindow", "btn_print"))
@@ -253,10 +261,12 @@ class MainWindow(QMainWindow):
     def update_status_bar(self, res):
         self.status_bar_label.setText(_("LoStatus",f"{res.message}"))
         self.status_bar_label.setAlignment(Qt.AlignmentFlag.AlignTop | Qt.AlignmentFlag.AlignLeft)
+        self.status_bar_label.show()
         if res.type == StatusType.ERROR:
             self.status_bar_label.setStyleSheet("color: #d9534f;")
         elif res.type == StatusType.SUCCESS:
-            self.status_bar_label.setStyleSheet("color: #28a745;")
+            # self.status_bar_label.setStyleSheet("color: #28a745;")
+            self.status_bar_label.hide()
         else:
             self.status_bar_label.setStyleSheet("color: #0078D4;")
 

@@ -22,7 +22,7 @@ from com.sun.star.awt import Point as UnoPoint
 
 from PySide6.QtCore import QObject, Signal, QMutex, QTimer
 from config.settings import SUPPORTED_EXTENSIONS, DEFAULT_PRINTER_ID, PAPER_SIZES,UNO_CONST
-from models.file_model import PaperOrientations, DuplexMode, ScalingMode, LayoutMode, LayoutDirection,PresentationContentType
+from models.file_model import PaperOrientations, DuplexMode, ScalingMode, LayoutMode, LayoutDirection,PresentationContentType, PrintParams
 from utils.paper_utils import PaperSizeHelper,DocumentHelper
 from services.create_nup_pdf import create_nup_pdf, create_booklet_pdf
 from services.excel_layout_engine import ExcelLayoutEngine
@@ -503,7 +503,10 @@ class UnoConnectorService(QObject):
         logger.info(f"已根据页码范围 '{page_range}' 生成临时PDF: {output_pdf_path}")
         return output_pdf_path
 
-    def get_page_count(self, file_path, sheet_index=-1):
+    def get_page_count(self, file_path, sheet_index=-1, params: PrintParams = None):
+        """
+        获取页数。Excel 单独走结构化数页路径；其余格式沿用原有的 UNO 加载计数。
+        """
         self.uno_lock.lock()
         temp_pdf = None
         path = None
@@ -513,7 +516,12 @@ class UnoConnectorService(QObject):
             # OFD 直接走专用解析器
             if file_path.lower().endswith('.ofd'):
                 return DocumentHelper.get_ofd_page_count(file_path)
-            
+
+            # Excel：由专用方法处理单 Sheet / 整本两种统计
+            excel_exts = tuple(SUPPORTED_EXTENSIONS.get("Excel", []))
+            if excel_exts and file_path.lower().endswith(excel_exts):
+                return self._get_excel_page_count(file_path, sheet_index, params)
+
             doc, path = self._load_document_safely(file_path, tuple(self.get_hidden_property()))
             if not doc:
                 return 0
@@ -558,6 +566,118 @@ class UnoConnectorService(QObject):
                     os.unlink(temp_pdf)
                 except Exception:pass
             self.uno_lock.unlock()
+
+    def _get_excel_page_count(self, file_path, sheet_index=-1, params: PrintParams = None):
+        """Excel 页数统计。
+
+        - sheet_index < 0：统计整个工作簿
+        - sheet_index >= 0：只统计指定 Sheet 的页数
+        """
+        if sheet_index is not None and sheet_index >= 0:
+            result = self._count_excel_sheet_by_crop(file_path, sheet_index, params)
+            if result is not None:
+                return result
+
+        return self._count_excel_whole_workbook(file_path, params)
+
+    # ---------- 单 Sheet：zip 级裁剪后计数 ----------
+
+    def _count_excel_sheet_by_crop(self, file_path, sheet_index, params: PrintParams = None):
+        """裁剪成单 Sheet 文件后数页；不可用时返回 None（调用方回退整本路径）。
+
+        Returns:
+            (page_count, sheet_names)；不可用返回 None
+        """
+        ext = os.path.splitext(file_path)[1].lower()
+        if ext not in (".xlsx", ".xlsm"):
+            return None
+
+        try:
+            from services.excel_sheet_crop import crop_to_single_sheet, list_sheets
+        except Exception as e:
+            logger.debug(f"[页数统计] 裁剪模块不可用: {e}")
+            return None
+
+        try:
+            sheets = list_sheets(file_path)
+        except Exception as e:
+            logger.debug(f"[页数统计] 读取 Sheet 列表失败: {e}")
+            return None
+        if not sheets:
+            return None
+
+        # zip 层就能拿到完整 Sheet 名字，不必加载整本
+        sheet_names = [s.name for s in sheets]
+
+        if sheet_index >= len(sheets):
+            logger.warning(
+                f"sheet_index {sheet_index} 超出范围（共 {len(sheets)} 个）")
+            sheet_index = len(sheets) - 1
+
+        cropped_path = crop_to_single_sheet(file_path, sheet_index)
+        if not cropped_path:
+            return None
+
+        doc = None
+        try:
+            url = uno.systemPathToFileUrl(os.path.abspath(cropped_path))
+            props = (pv("Hidden", True),)
+            doc = self.desktop.loadComponentFromURL(url, "_blank", 0, props)
+            if doc is None:
+                return None
+
+            target = doc.getSheets().getByIndex(0)
+            if params is not None:
+                ExcelLayoutEngine(self).configure_excel_print_settings(
+                    doc, params, target_sheet=target
+                )
+
+            xr = doc.queryInterface(uno.getTypeByName("com.sun.star.view.XRenderable"))
+            page_count = int(xr.getRendererCount(target, ()))
+            return (page_count, sheet_names)
+        except Exception as e:
+            logger.debug(f"[页数统计] 裁剪路径失败，回退整本: {e}")
+            return None
+        finally:
+            if doc is not None:
+                doc.close(True)
+            if cropped_path and os.path.exists(cropped_path):
+                os.unlink(cropped_path)
+
+    # ---------- 整本：临时加载、用完即关 ----------
+
+    def _count_excel_whole_workbook(self, file_path, params: PrintParams = None):
+        """统计整个工作簿的页数。
+
+        本补丁只做数页：临时加载 doc、按与预览/打印一致的统一参数配置页面
+        样式、用 XRenderable.getRendererCount 数页后立即关闭，不保留 doc。
+        doc 缓存复用留待后续补丁接入。
+        """
+        doc, path = self._load_document_safely(
+            file_path, tuple(self.get_hidden_property()))
+        if not doc:
+            logger.error(f"Excel 加载失败，无法统计页数: {file_path}")
+            return (0, [])
+
+        try:
+            sheet_names = list(doc.getSheets().getElementNames())
+            # 用与预览/打印相同的统一参数配置页面样式（含 is_landscape）
+            if params is not None:
+                ExcelLayoutEngine(self).configure_excel_print_settings(doc, params)
+
+            xr = doc.queryInterface(uno.getTypeByName("com.sun.star.view.XRenderable"))
+            page_count = int(xr.getRendererCount(doc, ())) if xr is not None else 0
+            return (page_count, sheet_names)
+        finally:
+            try:
+                doc.close(True)
+            except Exception:
+                pass
+            if path and os.path.exists(path):
+                try:
+                    os.unlink(path)
+                except Exception:
+                    pass
 
     def get_readonly_property(self):
         props = []

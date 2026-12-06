@@ -182,6 +182,15 @@ UNO_CONST = {
     "SUBSET_FONTS_CACHE_DIR":os.path.join(CACHE_ROOT,"subset-fonts")
 }
 
+# 统一预创建缓存子目录，供各缓存模块直接使用
+for _cache_dir in (
+    UNO_CONST["PDF_CACHE_DIR"],
+    UNO_CONST["META_CACHE_DIR"],
+    UNO_CONST["SUBSET_FONTS_CACHE_DIR"],
+):
+    os.makedirs(_cache_dir, exist_ok=True)
+del _cache_dir
+
 
 
 

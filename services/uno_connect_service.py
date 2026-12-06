@@ -1124,7 +1124,8 @@ class UnoConnectorService(QObject):
             filter_name = "impress_pdf_Export"
         elif doc.supportsService("com.sun.star.drawing.DrawingDocument"):
             filter_name = "draw_pdf_Export"
-        tmp_file = tempfile.NamedTemporaryFile(suffix=".pdf",delete=False)
+        tmp_file = tempfile.NamedTemporaryFile(suffix=".pdf", delete=False,
+                                               dir=UNO_CONST["PDF_CACHE_DIR"])
         tmp_path = tmp_file.name
         tmp_file.close()
         # 执行导出

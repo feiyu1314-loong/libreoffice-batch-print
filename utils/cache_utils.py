@@ -278,4 +278,4 @@ class PPTMetadataCache:
             return 0
 
 # ==================== 模块级单例 ====================
-ppt_metadata_cache = PPTMetadataCache(UNO_CONST["PDF_CACHE_DIR"])
+ppt_metadata_cache = PPTMetadataCache(UNO_CONST["META_CACHE_DIR"])

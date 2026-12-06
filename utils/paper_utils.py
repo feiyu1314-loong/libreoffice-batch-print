@@ -10,7 +10,7 @@ import magic
 import zipfile
 import subprocess
 from config.settings import PAPER_SIZES,SUPPORTED_EXTENSIONS,ALLOWED_MIMES,FLAT_FILE_TYPES,EXTENSION_TO_MIME_MAP
-from com.sun.star.awt import Size
+from utils.lo_env import UnoSize as Size
 from utils.i18n import _
 from utils.ofd_page_count import get_ofd_page_count
 class PaperSizeHelper:

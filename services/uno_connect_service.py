@@ -11,8 +11,7 @@ import threading
 import socket
 import json
 import shutil
-import uno
-from com.sun.star.beans import PropertyValue
+from utils.lo_env import uno, UnoProp
 
 from PySide6.QtCore import QObject, Signal, QMutex
 from config.settings import DEFAULT_PRINTER_ID, UNO_CONST, SUPPORTED_EXTENSIONS
@@ -33,12 +32,6 @@ from services.pdf_rasterizer import PdfRasterizer
 
 
 logger = get_logger("UnoConnectorService")
-
-def pv(name, value):
-    p = PropertyValue()
-    p.Name = name
-    p.Value = value
-    return p
 
 
 class UnoConnectorService(QObject):
@@ -559,48 +552,48 @@ class UnoConnectorService(QObject):
 
     def build_print_options(self,params,file_path):
         props = [
-            pv("Wait", True),
-            pv("Silent", True),
-            pv('CopyCount', int(params.copies)),
-            pv('Collate', True),
-            pv("JobName", os.path.basename(file_path))
+            UnoProp(Name="Wait", Value=True),
+            UnoProp(Name="Silent", Value=True),
+            UnoProp(Name="CopyCount", Value=int(params.copies)),
+            UnoProp(Name="Collate", Value=True),
+            UnoProp(Name="JobName", Value=os.path.basename(file_path))
         ]
         # 页码范围
         if hasattr(params, 'page_range') and params.page_range:
-            props.append(pv("Pages", params.page_range))
+            props.append(UnoProp(Name="Pages", Value=params.page_range))
         # 双面
         if hasattr(params, 'duplex_mode'):
             mode_map = {DuplexMode.NONE: 0,DuplexMode.LONG_EDGE: 2, DuplexMode.SHORT_EDGE: 3}
-            props.append(pv("DuplexMode", mode_map.get(params.duplex_mode, 0)))
+            props.append(UnoProp(Name="DuplexMode", Value=mode_map.get(params.duplex_mode, 0)))
         return props
 
     def build_printer_properties(self, params):
         """构建 UNO 打印属性"""
         props = []
         if params.printer and params.printer not in ["默认", "自动", "Default"]:
-            props.append(pv('Name',params.printer))
+            props.append(UnoProp(Name='Name', Value=params.printer))
 
         # 获取基础尺寸数据
         paper_info = PaperSizeHelper.get_raw_data_by_display_name(params.paper_size)
 
         # 使用User 自定义格式
         # user_format_enum = uno.Enum("com.sun.star.view.PaperFormat", "USER")
-        # props.append(pv("PaperFormat", user_format_enum))
+        # props.append(UnoProp(Name="PaperFormat", Value=user_format_enum))
         # 设置方向
         # orient_val = 0
         # if params.orientation != PaperOrientations.AUTO:
         #     orient_val = 1 if params.orientation == PaperOrientations.LANDSCAPE else 0
         #     target_orient = uno.Enum(UNO_CONST['PAPER_ORIENTATION'], 'LANDSCAPE' if orient_val else 'PORTRAIT')
-        #     props.append(pv("PaperOrientation", target_orient))
-        
+        #     props.append(UnoProp(Name="PaperOrientation", Value=target_orient))
+
         # 设置纸张格式、大小， 自定义纸张格式
         target_paper_format = uno.Enum(UNO_CONST['PAPER_FORMAT'],paper_info['name'].upper())
-        props.append(pv("PaperFormat", target_paper_format))
+        props.append(UnoProp(Name="PaperFormat", Value=target_paper_format))
 
         # if orient_val == 1:  # Landscape
-        #     props.append(pv("PaperSize", UnoSize(int(paper_info['height'])*100, int(paper_info['width'])*100)))
+        #     props.append(UnoProp(Name="PaperSize", Value=UnoSize(int(paper_info['height'])*100, int(paper_info['width'])*100)))
         # else:  # Portrait
-        #     props.append(pv("PaperSize", UnoSize(int(paper_info['width'])*100, int(paper_info['height'])*100)))
+        #     props.append(UnoProp(Name="PaperSize", Value=UnoSize(int(paper_info['width'])*100, int(paper_info['height'])*100)))
 
         return tuple(props)
 
@@ -751,7 +744,7 @@ class UnoConnectorService(QObject):
         doc = None
         try:
             url = uno.systemPathToFileUrl(os.path.abspath(cropped_path))
-            props = (pv("Hidden", True),)
+            props = (UnoProp(Name="Hidden", Value=True),)
             doc = self.desktop.loadComponentFromURL(url, "_blank", 0, props)
             if doc is None:
                 return None
@@ -826,11 +819,11 @@ class UnoConnectorService(QObject):
         props.append(hid_props[0])
 
         # ReadOnly
-        props.append(pv('ReadOnly',True))
+        props.append(UnoProp(Name='ReadOnly', Value=True))
         return props
 
     def get_hidden_property(self):
-        return [pv('Hidden', True)]
+        return [UnoProp(Name='Hidden', Value=True)]
 
     def transform_pdf(
         self,
@@ -1136,7 +1129,7 @@ class UnoConnectorService(QObject):
         tmp_file.close()
         # 执行导出
         out_url = uno.systemPathToFileUrl(os.path.abspath(tmp_path))
-        export_props = (pv("FilterName", filter_name),) 
+        export_props = (UnoProp(Name="FilterName", Value=filter_name),)
         doc.storeToURL(out_url, export_props)
     
         return tmp_path

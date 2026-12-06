@@ -97,6 +97,7 @@ class SettingsDialog(QDialog):
 
         # 预览绘图区 - 使用 DocumentPreviewer
         self.previewer = DocumentPreviewer()
+        self.previewer.current_page_changed.connect(self._on_preview_page_changed)
         right_layout.addWidget(self.previewer, 1)
 
         content_layout.addWidget(left_widget)
@@ -484,6 +485,30 @@ class SettingsDialog(QDialog):
         # 将 Excel 容器添加到主表单布局
         form_layout.addRow(excel_container)
 
+    def _on_preview_page_changed(self, index: int):
+        """翻页时同步 Excel 缩放下拉框为「当前页实际生效的缩放模式」。
+        """
+        controls = self.get_current_controls()
+        if not controls or "excel_scaling_mode" not in controls:
+            return
+        if not self.current_item or self.current_item.file_type != "Excel":
+            return
+        effective = self.previewer.get_current_page_scaling_type()
+        if effective is None:
+            return
+        combo_mode = controls["excel_scaling_mode"]
+        if combo_mode.currentData() == effective:
+            return
+        self.set_combo_by_enum(combo_mode, effective, ExcelScalingType)
+        # 同步缩放百分比控件的可见性
+        combo_percent = controls.get("excel_scaling_value")
+        if combo_percent is not None:
+            show = effective in (ExcelScalingType.NORMAL_SIZE,ExcelScalingType.CUSTOM_SCALING)
+            if combo_percent.isVisible() != show:
+                combo_percent.setVisible(show)
+            if combo_percent.currentData() != ExcelScalePreset.PERCENT_100:
+                self.set_combo_by_enum(combo_percent,ExcelScalePreset.PERCENT_100,ExcelScalePreset)
+
     def handle_excel_scale_changed(self,index):
         controls = self.get_current_controls()
         if not controls: return
@@ -760,26 +785,8 @@ class SettingsDialog(QDialog):
         logger.debug(f"Update Preview: {os.path.basename(file_path)}")
         # 获取设置参数
         params = self.get_current_params()
-        # 构建预览更新参数
-        new_params = {}
-        new_params['file_path'] = file_path
-        new_params["page_range"] = params.page_range
-        new_params["paper_size"] = params.paper_size
-        new_params["orientation"] = params.orientation
-        new_params["scaling_mode"] = params.scaling_mode
-        new_params["layout_mode"] = params.layout_mode
-        new_params["nup_rows"] = params.n_up_layout.rows
-        new_params["nup_cols"] = params.n_up_layout.cols
-        new_params["nup_dir"] = params.n_up_layout.direction
-        new_params["nup_draw_border"] = params.n_up_layout.draw_border
-        new_params["booklet_direction"] = params.booklet.direction
-        if params.document_options:
-            new_params["doc_options"] = params.document_options
-            if isinstance(params.document_options, ExcelPrintOptions):
-                new_params["layout_mode"] = LayoutMode.N_UP
-                new_params["doc_options"].is_landscape = (params.orientation == PaperOrientations.LANDSCAPE)
-        # 同步预览参数
-        self.previewer.update_preview_params(new_params)
+        # 预览与打印共用同一份 PrintParams，直接透传
+        self.previewer.update_preview_params(file_path, params)
 
     def get_current_params(self):
         controls = self.get_current_controls()
@@ -848,6 +855,10 @@ class SettingsDialog(QDialog):
             params.n_up_layout.cols = nup_params.cols
             params.n_up_layout.draw_border = nup_params.draw_border
             params.n_up_layout.direction = nup_params.direction
+            if params.n_up_layout.preset_value > 1:
+                params.layout_mode = LayoutMode.N_UP
+            else:
+                params.layout_mode = LayoutMode.PAGE_SCALE
 
         # 双面模式
         if controls["radio_long"].isChecked():

@@ -3,7 +3,8 @@
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 import os
 import tempfile
-from utils.utils import get_port,get_executable_path
+from utils.utils import get_port
+from utils.lo_env import find_soffice_executable
 STYLESHEET = """
     QWidget { font-family: "Segoe UI", "Microsoft YaHei", sans-serif; font-size: 13px; color: #333; }
     QWidget#mainWindow{background-color: #f7f7f7;border-bottom-left-radius:8px;border-bottom-right-radius:8px;}
@@ -173,7 +174,7 @@ UNO_CONST = {
     "IPC_PORT":get_port("LBP_IPC_PORT", 58963),
     "MM_TO_PT":2.83465,
     "HOST":"127.0.0.1",
-    "LO_EXECUTABLE":get_executable_path(),
+    "LO_EXECUTABLE":find_soffice_executable(),
     "PAPER_FORMAT":'com.sun.star.view.PaperFormat',
     "PAPER_ORIENTATION":'com.sun.star.view.PaperOrientation',
     "PDF_CACHE_DIR":os.path.join(CACHE_ROOT, "pdf"),

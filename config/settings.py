@@ -101,22 +101,41 @@ SUPPORTED_EXTENSIONS = {
 
 # 分别对应pdf|jpg|png|doc|docx|odt|ofd|odg
 ALLOWED_MIMES = [
-    'application/pdf', 
-    'application/ofd',
-    'image/jpeg',  
-    'image/png',   
-    'application/msword',   
-    'application/vnd.ms-powerpoint',  # PPT (PowerPoint 97-2003)
-    'application/vnd.openxmlformats-officedocument.presentationml.presentation',  # PPTX
-    'application/vnd.oasis.opendocument.graphics',
-    'application/x-wps-office-dps',   # for .dps (WPS Presentation)
-    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',  
-    'application/vnd.oasis.opendocument.text',
-    'application/vnd.oasis.opendocument.presentation', # odp    
-    'application/vnd.ms-excel',
-    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    'application/vnd.oasis.opendocument.spreadsheet'
+    'application/pdf',   # .pdf
+    'application/ofd',  # .ofd
+    'image/png',    # .png
+    'image/jpeg',   # .jpg
+    'application/vnd.oasis.opendocument.graphics',  # .odg
+    'application/msword',   # .doc
+    'application/vnd.openxmlformats-officedocument.wordprocessingml.document',  # .docx
+    'application/vnd.oasis.opendocument.text',  # .odt
+    'application/vnd.ms-powerpoint',  # .ppt
+    'application/vnd.openxmlformats-officedocument.presentationml.presentation',  # .pptx
+    'application/vnd.oasis.opendocument.presentation', # .odp  
+    'application/x-wps-office-dps',   # .dps
+    'application/vnd.kingsoft.presentation', # .dps  
+    'application/vnd.ms-excel', # .xls
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', # .xlsx
+    'application/vnd.oasis.opendocument.spreadsheet'    # .ods
 ]
+
+EXTENSION_TO_MIME_MAP = {
+    '.pdf': ['application/pdf'],
+    '.ofd': ['application/ofd', 'application/zip'],  # OFD 本质是 ZIP 格式
+    '.jpg': ['image/jpeg'],
+    '.png': ['image/png'],
+    '.odg': ['application/vnd.oasis.opendocument.graphics'],
+    '.doc': ['application/msword'],
+    '.docx': ['application/vnd.openxmlformats-officedocument.wordprocessingml.document','application/msword'],
+    '.odt': ['application/vnd.oasis.opendocument.text'],
+    '.ppt': ['application/vnd.ms-powerpoint'],
+    '.pptx': ['application/vnd.openxmlformats-officedocument.presentationml.presentation'],
+    '.odp': ['application/vnd.oasis.opendocument.presentation'],
+    '.dps': ['application/x-wps-office-dps','application/vnd.kingsoft.presentation','application/wps-office.dps',"application/vnd.openxmlformats-officedocument.presentationml.presentation"],
+    '.xls': ['application/vnd.ms-excel'],
+    '.xlsx': ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'],
+    '.ods': ['application/vnd.oasis.opendocument.spreadsheet']
+}
 
 # PDF、Word、PPT
 FLAT_FILE_TYPES = ['PDF', 'Word','PPT','Excel']   

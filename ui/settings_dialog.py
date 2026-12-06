@@ -358,8 +358,8 @@ class SettingsDialog(QDialog):
 
         # 信号连接
         tab_layout_mode.currentChanged.connect(self.on_tab_layout_changed)
-        radio_scaling_actual.toggled.connect(self.update_preview)
-        radio_scaling_fit.toggled.connect(self.update_preview)
+        radio_scaling_actual.clicked.connect(self.update_preview)
+        radio_scaling_fit.clicked.connect(self.update_preview)
         combo_booklet_dir.currentIndexChanged.connect(self.update_preview)
 
 
@@ -610,7 +610,9 @@ class SettingsDialog(QDialog):
         p = self.current_item.params
         if index == 2:
             controls['orientation'].setEnabled(False)
+            controls['orientation'].blockSignals(True)
             controls['orientation'].setCurrentIndex(2)
+            controls['orientation'].blockSignals(False)
         else:
             controls['orientation'].setEnabled(True)
         self.update_preview()

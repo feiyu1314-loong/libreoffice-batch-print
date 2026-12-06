@@ -20,6 +20,7 @@ from models.file_model import FileItem, PrintParams,PresentationPrintOptions,Exc
 from services.file_service import FileService
 from services.stats_service import StatsService
 from services.task_manager import task_manager,TaskStatus
+from services.uno_connect_service import lo_service
 from ui.components import CustomHeaderView, CustomDelegateCell,CenteredCheckBoxDelegate
 from ui.settings_dialog import SettingsDialog
 from ui.about_dialog import AboutDialog
@@ -732,6 +733,12 @@ class MainWindow(QMainWindow):
 
         if file_item.file_path in self.pending_queue:
             self.pending_queue.remove(file_item.file_path)
+
+        # 通知缓存释放这个文件占用的 doc / PDF。
+        try:
+            lo_service.forget(file_item.file_path)
+        except Exception as e:
+            logger.warning(f"删除文件时释放缓存失败: {e}")
 
         self.file_items = [i for i in self.file_items if i != file_item]
         self.current_file_list = [p for p in self.current_file_list if p != file_item.file_path]

@@ -21,7 +21,7 @@ from services.file_service import FileService
 from services.stats_service import StatsService
 from services.task_manager import task_manager,TaskStatus
 from services.uno_connect_service import lo_service
-from ui.components import CustomHeaderView, CustomDelegateCell,CenteredCheckBoxDelegate
+from ui.components import CustomHeaderView, CustomDelegateCell, CenteredCheckBoxDelegate
 from ui.settings_dialog import SettingsDialog
 from ui.about_dialog import AboutDialog
 from config.settings import STYLESHEET, FLAT_FILE_TYPES
@@ -93,8 +93,13 @@ class MainWindow(QMainWindow):
             logger.info(f"Received  {len(initial_files)} initial files at startup")
             QTimer.singleShot(500, lambda: self.add_files_list(initial_files))
 
+    # ------------------------------------------------------------------
+    # UI 初始化
+    # ------------------------------------------------------------------
+
     def init_ui(self):
         central_widget = QWidget()
+        central_widget.setObjectName("mainWindow")
         self.setCentralWidget(central_widget)
         main_layout = QVBoxLayout(central_widget)
         main_layout.setContentsMargins(10, 10, 10, 10) # 底部留给状态栏
@@ -171,14 +176,14 @@ class MainWindow(QMainWindow):
 
         self.btn_print = QPushButton(_("MainWindow", "btn_print"))
         self.btn_print.setObjectName("btnPrint")
-        self.btn_print.setMinimumSize(110, 36)
+        # self.btn_print.setMinimumSize(90, 32)
         self.btn_print.setCursor(Qt.PointingHandCursor)
         self.btn_print.clicked.connect(self.start_batch_print)
         self.btn_print.setEnabled(False)
 
         self.btn_close = QPushButton(_("MainWindow", "btn_cancel"))
         self.btn_close.setObjectName("btnClose")
-        self.btn_close.setMinimumSize(80, 36)
+        # self.btn_close.setMinimumSize(90, 32)
         self.btn_close.setCursor(Qt.PointingHandCursor)
         self.btn_close.clicked.connect(self.close)
 
@@ -250,6 +255,10 @@ class MainWindow(QMainWindow):
         screen_center = self.screen().availableGeometry().center()
         frame_geometry.moveCenter(screen_center)
         self.move(frame_geometry.topLeft())
+
+    # ------------------------------------------------------------------
+    # 关于对话框
+    # ------------------------------------------------------------------
 
     def show_about_dialog(self):
         """打开独立封装的『关于』页面。"""

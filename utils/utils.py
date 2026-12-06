@@ -5,6 +5,8 @@
 # utils.py
 import os
 import sys
+import hashlib
+from typing import Optional
 
 def get_port(env_name: str, default: int) -> int:
     """
@@ -42,3 +44,20 @@ def get_executable_path() -> str:
     
     # 若都找不到，回退到默认
     return common_paths[0]
+
+def get_file_hash(file_path: str, algorithm='md5', chunk_size=8192) -> str:
+    """计算文件哈希值（默认 MD5）"""
+    hash_func = hashlib.new(algorithm)
+    with open(file_path, 'rb') as f:
+        while chunk := f.read(chunk_size):
+            hash_func.update(chunk)
+    return hash_func.hexdigest()
+
+def _safe_unlink(path: Optional[str]):
+    if not path:
+        return
+    try:
+        if os.path.exists(path):
+            os.unlink(path)
+    except Exception:
+        pass

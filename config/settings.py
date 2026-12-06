@@ -2,6 +2,8 @@
 # License, v. 2.0. If a copy of the MPL was not distributed with this
 # file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
+import os
+import tempfile
 from utils.utils import get_port,get_executable_path
 STYLESHEET = """
     QMainWindow { background-color: #f5f6f8; }
@@ -141,6 +143,8 @@ PAPER_SIZES = [
     # {"name": "Executive", "width": 184, "height": 267},
 ]
 
+CACHE_ROOT = os.path.join(tempfile.gettempdir(), "bp_cache")
+
 UNO_CONST = {
     "UNO_PORT":get_port("LBP_UNO_PORT", 8100),
     "IPC_PORT":get_port("LBP_IPC_PORT", 58963),
@@ -148,7 +152,10 @@ UNO_CONST = {
     "HOST":"127.0.0.1",
     "LO_EXECUTABLE":get_executable_path(),
     "PAPER_FORMAT":'com.sun.star.view.PaperFormat',
-    "PAPER_ORIENTATION":'com.sun.star.view.PaperOrientation'
+    "PAPER_ORIENTATION":'com.sun.star.view.PaperOrientation',
+    "PDF_CACHE_DIR":os.path.join(CACHE_ROOT, "pdf"),
+    "META_CACHE_DIR":os.path.join(CACHE_ROOT, "meta"),
+    "SUBSET_FONTS_CACHE_DIR":os.path.join(CACHE_ROOT,"subset-fonts")
 }
 
 

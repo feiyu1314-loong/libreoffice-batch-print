@@ -44,7 +44,7 @@ class ExcelLayoutEngine:
         if count == 0:
             return None, None
 
-        if getattr(params, "print_mode", ExcelPrintMode.ENTIRE_WORKBOOK) != ExcelPrintMode.ACTIVE_SHEET:
+        if getattr(params.document_options, "print_mode", ExcelPrintMode.ENTIRE_WORKBOOK) != ExcelPrintMode.ACTIVE_SHEET:
             return None, None
 
         index = getattr(params.document_options, "sheet_index", 0)

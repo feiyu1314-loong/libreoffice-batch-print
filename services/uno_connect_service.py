@@ -645,10 +645,8 @@ class UnoConnectorService(QObject):
     def get_page_count(self, file_path, sheet_index=-1, params: PrintParams = None):
         """
         获取页数。核心策略：一次转换，处处复用。
-        - PDF: fitz 直接计数（毫秒级，零 UNO）
-        - OFD: 专用解析器
         - Excel: 需要 sheet 名称 → 用完即关地加载 doc，转换+缓存 PDF 后立即关闭
-        - PPT/Word/其他: get_or_create_pdf（缓存命中则零加载，未命中转换一次即关闭）
+        - 其他: get_or_create_pdf（缓存命中则零加载，未命中转换一次即关闭）
         后续预览/打印直接复用 PDF 缓存，不再加载原始文档。
         """
         self.uno_lock.lock()
@@ -659,26 +657,14 @@ class UnoConnectorService(QObject):
 
             lower = file_path.lower()
 
-            # OFD 直接走专用解析器
-            if lower.endswith('.ofd'):
-                return DocumentHelper.get_ofd_page_count(file_path)
-
-            # PDF 文件直接用 PyMuPDF 计数
-            if lower.endswith('.pdf'):
-                f_doc = fitz.open(file_path)
-                try:
-                    return f_doc.page_count
-                finally:
-                    f_doc.close()
-
             # Excel：需要 sheet 名称列表，若指定了 sheet_index，则只统计该 Sheet 的页数
             excel_exts = tuple(SUPPORTED_EXTENSIONS.get("Excel", []))
             if excel_exts and lower.endswith(excel_exts):
                 return self._get_excel_page_count(file_path, sheet_index, params)
-            # PPT/Word/其他：一次转换（缓存），页数从 PDF 用 fitz 读取
+            # PDF直接返回,其他文档转换PDF并返回，页数用 fitz 读取
             pdf_path = self.get_or_create_pdf(file_path)
-            if not pdf_path:
-                return 0
+
+            if not pdf_path: return 0
             f_doc = fitz.open(pdf_path)
             try:
                 return f_doc.page_count

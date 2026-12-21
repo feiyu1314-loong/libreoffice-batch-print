@@ -1,6 +1,6 @@
 {
     "MainWindow": {
-        "window_title": "LibreOffice 批量打印",
+        "window_title": "{app_name}",
         "btn_add_file": "添加文件",
         "btn_add_folder": "添加文件夹",
         "btn_delete_selected": "删除选中",

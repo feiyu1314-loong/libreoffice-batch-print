@@ -1,6 +1,6 @@
 {
     "MainWindow": {
-        "window_title": "LibreOffice Batch Print",
+        "window_title": "{app_name}",
         "btn_add_file": "Add Files",
         "btn_add_folder": "Add Folder",
         "btn_delete_selected": "Delete Selected",

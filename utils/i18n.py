@@ -5,6 +5,7 @@
 import os
 import json
 from PySide6.QtCore import QTranslator, QLocale, QObject, Signal
+from config.version import get_app_name
 
 class Translator(QObject):
     """国际化翻译管理器"""
@@ -89,8 +90,9 @@ class Translator(QObject):
         translation_dict = self._translations.get(self._current_language, {})
         context_dict = translation_dict.get(context, {})
         text = context_dict.get(key, default)
-        
-        if kwargs and isinstance(text, str):
+
+        if isinstance(text, str):
+            kwargs.setdefault("app_name", get_app_name(self._current_language))
             try:
                 text = text.format(**kwargs)
             except KeyError:

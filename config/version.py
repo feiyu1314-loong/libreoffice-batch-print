@@ -6,9 +6,14 @@
 应用版本与元信息集中管理。
 可在此处修改版本号、应用名、版权、官网等。
 """
-
+# 应用显示名
+APP_NAME_I18N = {
+    "zh_CN": "LibreOffice 批量打印",
+    "en_US": "LibreOffice Batch Print",
+}
+APP_NAME_FALLBACK_LANG = "en_US"
 # 应用名称
-APP_NAME = "LibreOffice Batch Print"
+APP_NAME = APP_NAME_I18N[APP_NAME_FALLBACK_LANG]
 
 # 版本号
 APP_VERSION = "1.0.0-1.lnd.2"
@@ -27,3 +32,8 @@ APP_COPYRIGHT_HOLDER = "libreoffice-batch-print contributors"
 
 # 许可证名称
 APP_LICENSE = "Mozilla Public License v2.0"
+
+def get_app_name(lang_code=None) -> str:
+    if not lang_code:
+        lang_code = APP_NAME_FALLBACK_LANG
+    return APP_NAME_I18N.get(lang_code, APP_NAME)

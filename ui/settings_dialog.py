@@ -593,6 +593,11 @@ class SettingsDialog(QDialog):
         controls["slides_per_page"].setEnabled(is_handout)
         controls["slides_order"].setEnabled(is_handout)
 
+        if not is_handout:
+            controls["slides_per_page"].blockSignals(True)
+            controls["slides_per_page"].setCurrentIndex(0)
+            controls["slides_per_page"].blockSignals(False)
+
         # 判断是否是提纲
         if selected_content_type == PresentationContentType.OUTLINE:
             controls["ppt_draw_border"].setEnabled(False)
@@ -743,6 +748,7 @@ class SettingsDialog(QDialog):
                 controls["ppt_draw_border"].setChecked(p.document_options.draw_slide_border)
                 is_fit_to_page = p.scaling_mode == ScalingMode.FIT_TO_PRINTABLE
                 controls["ppt_scale_to_fit"].setChecked(is_fit_to_page)
+                self.toggle_handouts_settings(controls["ppt_content"].currentText())
             # Excel参数设置
             elif isinstance(p.document_options,ExcelPrintOptions):
                 opts = p.document_options

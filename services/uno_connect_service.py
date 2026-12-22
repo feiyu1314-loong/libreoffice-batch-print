@@ -33,6 +33,24 @@ from services.pdf_rasterizer import PdfRasterizer
 
 logger = get_logger("UnoConnectorService")
 
+class ReentrantMutex:
+    """QMutex 接口兼容的可重入锁（lock / unlock / tryLock）。
+    """
+    def __init__(self):
+        self._mutex = threading.RLock()
+
+    def lock(self):
+        self._mutex.acquire()
+
+    def unlock(self):
+        self._mutex.release()
+
+    def tryLock(self, timeout=0):
+        if timeout is None:
+            return self._mutex.acquire()
+        if timeout < 0:
+            return self._mutex.acquire()
+        return self._mutex.acquire(True, timeout / 1000.0)
 
 class UnoConnectorService(QObject):
     # 信号定义,接收外部文件列表信号
@@ -47,7 +65,9 @@ class UnoConnectorService(QObject):
         self.temp_profile_dir = None
         
         # 互斥锁：确保 UNO 操作串行化
-        self.uno_lock = QMutex()
+        self.uno_lock = ReentrantMutex()
+        # 连接专用锁
+        self._connect_lock = QMutex()
         self.ipc_socket = None
         self.is_ipc_server = False
         self._ipc_thread = None
@@ -77,25 +97,39 @@ class UnoConnectorService(QObject):
 
     # ================= 1. 核心连接与启动逻辑 =================
     def connect_or_start(self, timeout=10):
-        """连接现有 LO 或启动新的 Headless 实例"""
+        """连接现有 LO 或启动新的 Headless 实例。"""
         if self.desktop:
             return True
-        if self._connect_to_existing():
-            self.is_temp_instance = False
-            logger.info("成功连接到现有的 Office 实例")
-            return True
 
-        # 2. 启动新实例
-        logger.info("未检测到运行中的服务，正在启动 Headless 实例...")
-        if self.start_headless_instance():
-            for _ in range(timeout * 2): # 增加等待次数
-                time.sleep(0.5)
-                if self._connect_to_existing():
-                    self.is_temp_instance = True
-                    logger.info("后台 Headless 服务启动成功")
-                    return True
-        logger.error("无法启动或连接 Office 服务")
-        return False
+        # 等待连接锁：最多等 timeout 秒，避免异常时永久阻塞。
+        wait_ms = (timeout * 2 + 5) * 1000
+        if not self._connect_lock.tryLock(wait_ms):
+            if self.desktop:
+                return True
+            logger.error("等待连接锁超时，无法连接 Office 服务")
+            return False
+        try:
+            # 双重检查：拿到锁后再看一次，前一个持锁线程可能刚连好。
+            if self.desktop:
+                return True
+            if self._connect_to_existing():
+                self.is_temp_instance = False
+                logger.info("成功连接到现有的 Office 实例")
+                return True
+
+            # 启动新实例
+            logger.info("未检测到运行中的服务，正在启动 Headless 实例...")
+            if self.start_headless_instance():
+                for _ in range(timeout * 2):  # 增加等待次数
+                    time.sleep(0.5)
+                    if self._connect_to_existing():
+                        self.is_temp_instance = True
+                        logger.info("后台 Headless 服务启动成功")
+                        return True
+            logger.error("无法启动或连接 Office 服务")
+            return False
+        finally:
+            self._connect_lock.unlock()
 
     def _connect_to_existing(self):
         try:
@@ -520,35 +554,42 @@ class UnoConnectorService(QObject):
         if cached:
             return cached
 
-        # 未命中：加载 doc（不缓存，用完即关）→ 转换 → 缓存 → 立即关闭
-        doc = self._load_document_safely(file_path, cache=False)
-        if not doc:
-            logger.error(f"无法加载文档以生成 PDF: {file_path}")
-            return None
-
+        self.uno_lock.lock()
         try:
-            pdf_path = self.export_doc_to_pdf(doc)
-            if pdf_path:
-                self._pdf_cache.put(file_path, pdf_path)
-            # 如果是 PPT，提取元数据并缓存
-            ext = os.path.splitext(file_path)[1].lower()
-            if ext in SUPPORTED_EXTENSIONS.get("PPT"):
-                try:
-                    notes = PPTLayoutEngine(self)._extract_notes_paras(doc)
-                    outline = PPTLayoutEngine(self)._extract_outline(doc)
-                    ppt_metadata_cache.write(file_path, notes, outline)
-                    PPTLayoutEngine(self)._warmup_subset_cache(notes, outline)
-                    logger.debug(f"PPT 元数据已缓存: {os.path.basename(file_path)}")
-                except Exception as e:
-                    logger.warning(f"提取 PPT 元数据缓存失败: {e}")
-            return pdf_path
-        except Exception as e:
-            logger.error(f"生成 PDF 失败: {file_path}, 错误: {e}")
-            return None
+            # 双重检查：等待锁期间其它线程可能已完成同一文件的转换
+            cached = self._pdf_cache.get(file_path)
+            if cached:
+                return cached
+
+            doc = self._load_document_safely(file_path, cache=False)
+            if not doc:
+                logger.error(f"无法加载文档以生成 PDF: {file_path}")
+                return None
+
+            try:
+                pdf_path = self.export_doc_to_pdf(doc)
+                if pdf_path:
+                    self._pdf_cache.put(file_path, pdf_path)
+                # 如果是 PPT，提取元数据并缓存
+                ext = os.path.splitext(file_path)[1].lower()
+                if ext in SUPPORTED_EXTENSIONS.get("PPT"):
+                    try:
+                        notes = PPTLayoutEngine(self)._extract_notes_paras(doc)
+                        outline = PPTLayoutEngine(self)._extract_outline(doc)
+                        ppt_metadata_cache.write(file_path, notes, outline)
+                        PPTLayoutEngine(self)._warmup_subset_cache(notes, outline)
+                        logger.debug(f"PPT 元数据已缓存: {os.path.basename(file_path)}")
+                    except Exception as e:
+                        logger.warning(f"提取 PPT 元数据缓存失败: {e}")
+                return pdf_path
+            except Exception as e:
+                logger.error(f"生成 PDF 失败: {file_path}, 错误: {e}")
+                return None
+            finally:
+                # 转换完成关闭 doc，即时释放 LO 内存。
+                self._dispose_doc(doc)
         finally:
-            # 关键：转换完成立即关闭 doc，LO 内存即时释放。
-            # 后续页数/预览/打印全部复用磁盘上的 PDF 缓存，不再需要 doc。
-            self._dispose_doc(doc)
+            self.uno_lock.unlock()
 
     def build_print_options(self,params,file_path):
         props = [
@@ -1086,10 +1127,13 @@ class UnoConnectorService(QObject):
         if not force_refresh and self._printer_cache and (current_time - self._cache_time) < 10:
             return self._printer_cache
 
+        # LO 未就绪时不主动连接，只返回缓存/默认值。
+        if not self.desktop or not self.local_ctx:
+            logger.debug("LO 尚未就绪，get_printer_list 返回默认打印机")
+            return self._printer_cache or [DEFAULT_PRINTER_ID]
+
         printers = []
         try:
-            if not self.desktop and not self.connect_or_start():
-                return ["未连接服务"]
             ps = self.local_ctx.ServiceManager.createInstanceWithContext("com.sun.star.awt.PrinterServer", self.local_ctx)
             printers = [str(n) for n in ps.getPrinterNames()]
         except:

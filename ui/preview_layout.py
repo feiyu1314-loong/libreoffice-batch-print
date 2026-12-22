@@ -215,7 +215,7 @@ class PreviewLayoutBase:
             )
             paper_ar = round(paper_item["width"] / paper_item["height"], 3)
 
-            if grid_ar > paper_ar:
+            if (grid_ar - paper_ar)>0.01:
                 self.rotate_pages_for_auto = True
                 self.effective_rows, self.effective_cols = self.nup_cols, self.nup_rows
                 self.layout_order = _adjust_layout_for_rotation(nup_dir)

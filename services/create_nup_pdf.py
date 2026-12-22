@@ -53,7 +53,7 @@ def create_nup_pdf(
         # 计算纸张的宽高比
         paper_aspect_ratio = round(paper_size[0] / paper_size[1],3)
         # 如果网格宽高比大于纸张宽高比，则使用横向布局
-        if grid_aspect_ratio > paper_aspect_ratio:
+        if (grid_aspect_ratio - paper_aspect_ratio)>0.01:
             rotate_pages_for_auto = True
             rows, cols = cols, rows
              # 调整布局顺序

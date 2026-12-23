@@ -4,6 +4,7 @@
 
 import os
 import time
+import threading
 from enum import Enum
 from PySide6.QtCore import QObject, Signal, QThread, QTimer
 from services.uno_connect_service import lo_service 
@@ -32,25 +33,29 @@ class TaskResult:
 # ================= 工作线程 =================
 
 class WorkerThread(QThread):
-    finished = Signal(object) # 返回结果
+    result_ready = Signal(object) # 返回结果
 
-    def __init__(self, func, file_path, *args, **kwargs):
+    def __init__(self, func, file_path, *args, cancel_event=None, **kwargs):
         super().__init__()
         self.func = func
         self.file_path = file_path
         self.args = args
         self.kwargs = kwargs
-        self._is_cancelled = False
+        # 外部注入的取消事件，让等待 UNO 锁的阶段也能被中断
+        self.cancel_event = cancel_event or threading.Event()
+
+    def is_cancelled(self) -> bool:
+        return self.cancel_event.is_set()
 
     def run(self):
         result = None
         try:
             # 检查是否在开始前就被取消
-            if self._is_cancelled:
+            if self.is_cancelled():
                 result = TaskResult(self.file_path, TaskStatus.CANCELLED, -1)  # -1是用户取消
             else:
                 success, message = self.func(*self.args, **self.kwargs)
-                if self._is_cancelled:
+                if self.is_cancelled():
                     result = TaskResult(self.file_path, TaskStatus.CANCELLED, -1) # -1是用户取消
                 elif success:
                     result = TaskResult(self.file_path, TaskStatus.SUCCESS, message)
@@ -61,13 +66,13 @@ class WorkerThread(QThread):
             error_detail = traceback.format_exc()
             result = TaskResult(self.file_path, TaskStatus.FAILED, f"系统异常: {str(e)}", detail=error_detail)
 
-        # 只有在未被取消或结果本身就是取消状态时才发射信号
-        if not self._is_cancelled or (result and result.status == TaskStatus.CANCELLED):
-            self.finished.emit(result)
+        # 已取消的任务一律不发射结果，避免删掉的文件又冒出页数/状态
+        if not self.is_cancelled():
+            self.result_ready.emit(result)
 
     def request_cancel(self):
         """请求取消任务，非阻塞"""
-        self._is_cancelled = True
+        self.cancel_event.set()
 
 
 class TaskManager(QObject):
@@ -141,8 +146,10 @@ class TaskManager(QObject):
         
         # LO 已就绪，直接处理
         logger.debug(f"Submit page number retrieval task: {os.path.basename(file_path)}")
+        cancel_event = threading.Event()
+
         def _get_count():
-            result = self.lo_manager.get_page_count(file_path,sheet_index)
+            result = self.lo_manager.get_page_count(file_path, sheet_index, cancel_event=cancel_event)
             if isinstance(result, tuple):
                 return result[0]>0,(result[0], result[1]) 
                 message = (result[0], result[1]) 
@@ -158,7 +165,7 @@ class TaskManager(QObject):
                 sheet_names = []  # 非 Excel 文件没有 Sheet 列表
             self.page_count_ready.emit(file_path, (page_count, sheet_names))
 
-        self._run_in_thread(_get_count, file_path, callback=_callback)
+        self._run_in_thread(_get_count, file_path, callback=_callback,cancel_event=cancel_event)
 
     def _start_lo_polling(self):
         """启动一个单一的定时器来轮询 LO 状态"""
@@ -214,12 +221,12 @@ class TaskManager(QObject):
 
         self._run_in_thread(_print,file_path, callback=_callback)
 
-    def _run_in_thread(self, func, file_path, callback=None):
-        worker = WorkerThread(func,file_path)
+    def _run_in_thread(self, func, file_path, callback=None, cancel_event=None):
+        worker = WorkerThread(func, file_path, cancel_event=cancel_event)
         self._register_worker(worker)
 
         if callback:
-            worker.finished.connect(callback)
+            worker.result_ready.connect(callback)
 
         worker.start()
 
@@ -235,15 +242,23 @@ class TaskManager(QObject):
         worker.deleteLater() # 安全地安排删除
 
     def cancel_task(self, file_path):
-        """取消特定文件的任务"""
-        logger.info(f"用户取消任务: {os.path.basename(file_path)}")
+        """取消特定文件的所有任务（不发送打印任务状态信号）。"""
+        logger.info(f"取消任务: {os.path.basename(file_path)}")
+        if file_path in self._page_count_wait_queue:
+            self._page_count_wait_queue.remove(file_path)
         for worker in self.active_workers[:]:
             if worker.file_path == file_path and not worker.isFinished():
                 worker.request_cancel()
-                # 发送取消状态
-                self.task_status_changed.emit(TaskResult(file_path, TaskStatus.CANCELLED, "用户取消"))
-                return True
-        return False
+
+        # 正在 UNO 转换中时后台强杀自建实例，后续任务自动重连
+        for worker in self.active_workers[:]:
+            if (not self._shutdown_requested and worker.file_path == file_path
+                    and self.lo_manager.can_force_restart(worker.cancel_event)):
+                threading.Thread(
+                    target=self.lo_manager.force_restart,
+                    args=(worker.cancel_event,), daemon=True,
+                    name="UnoForceRestart").start()
+                break
 
     def shutdown(self):
         """优雅关闭所有线程"""

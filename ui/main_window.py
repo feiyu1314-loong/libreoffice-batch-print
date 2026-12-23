@@ -743,6 +743,9 @@ class MainWindow(QMainWindow):
         if file_item.file_path in self.pending_queue:
             self.pending_queue.remove(file_item.file_path)
 
+        # 先取消后台等待/数页任务，再争锁释放缓存
+        task_manager.cancel_task(file_item.file_path)
+
         # 通知缓存释放这个文件占用的 doc / PDF。
         try:
             lo_service.forget(file_item.file_path)

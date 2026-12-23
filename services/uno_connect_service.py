@@ -11,6 +11,7 @@ import threading
 import socket
 import json
 import shutil
+import signal
 from utils.lo_env import uno, UnoProp
 
 from PySide6.QtCore import QObject, Signal, QMutex
@@ -93,11 +94,20 @@ class UnoConnectorService(QObject):
         # UNO 忙时无法立刻释放的 forget 请求，等下次持锁时补做
         self._pending_forget: set = set()
 
+        # 当前持有 uno_lock 的任务取消事件
+        self.active_cancel = None
+        self._restarting = threading.Event()
+        self._restarting.set()
+
         self._pdf_rasterizer = PdfRasterizer(logger_=logger)
 
     # ================= 1. 核心连接与启动逻辑 =================
     def connect_or_start(self, timeout=10):
         """连接现有 LO 或启动新的 Headless 实例。"""
+        # 强制重启期间等待
+        if not self._restarting.wait(timeout=max(10, timeout)):
+            logger.error("等待 UNO 实例重启超时")
+            return False
         if self.desktop:
             return True
 
@@ -147,8 +157,9 @@ class UnoConnectorService(QObject):
     def start_headless_instance(self):
         """启动带临时配置的 Headless 实例"""
         try:
-            # 创建唯一的临时配置目录
-            self.temp_profile_dir = tempfile.mkdtemp(prefix="lo_batch_")
+            # 复用已初始化的临时配置目录
+            if not self.temp_profile_dir or not os.path.isdir(self.temp_profile_dir):
+                self.temp_profile_dir = tempfile.mkdtemp(prefix="lo_batch_")
 
             cmd = [UNO_CONST['LO_EXECUTABLE'],"--headless","--invisible","--norestore",
                 "--nologo","--nodefault","--nolockcheck",
@@ -158,7 +169,8 @@ class UnoConnectorService(QObject):
             
             logger.info(f"启动命令: {' '.join(cmd)}")
             env = os.environ.copy()
-            self.process = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,env=env)
+            self.process = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,env=env,
+                                            start_new_session=(os.name == "posix"))
             logger.debug("LO 进程已启动 (PID: %s)", self.process.pid)
             return True
         except Exception as e:
@@ -683,7 +695,8 @@ class UnoConnectorService(QObject):
         logger.info(f"已根据页码范围 '{page_range}' 生成临时PDF: {output_pdf_path}")
         return output_pdf_path
 
-    def get_page_count(self, file_path, sheet_index=-1, params: PrintParams = None):
+    def get_page_count(self, file_path, sheet_index=-1, params: PrintParams = None,
+                       cancel_event=None):
         """
         获取页数。核心策略：一次转换，处处复用。
         - Excel: 需要 sheet 名称 → 用完即关地加载 doc，转换+缓存 PDF 后立即关闭
@@ -691,7 +704,11 @@ class UnoConnectorService(QObject):
         后续预览/打印直接复用 PDF 缓存，不再加载原始文档。
         """
         self.uno_lock.lock()
+        self.active_cancel = cancel_event
         try:
+            # 持锁后立刻检查：已删文件直接让出，不做任何 UNO 转换
+            if cancel_event and cancel_event.is_set():
+                return -1
             self._flush_pending_forget()
             if not self.desktop and not self.connect_or_start():
                 return -1
@@ -715,6 +732,7 @@ class UnoConnectorService(QObject):
             logger.error(f"获取页数失败: {file_path}, 错误: {e}", exc_info=True)
             return -1
         finally:
+            self.active_cancel = None
             self.uno_lock.unlock()
 
     def _get_excel_page_count(self, file_path, sheet_index=-1, params: PrintParams = None):
@@ -1198,6 +1216,56 @@ class UnoConnectorService(QObject):
         self.desktop = None
         self.local_ctx = None
         logger.info("UnoConnectorService 已关闭")
+
+    # ================= 3.5 强制中断与自动重连 =================
+
+    def can_force_restart(self, cancel_event) -> bool:
+        """仅当持锁任务正是该取消事件、且 LO 为本程序自建实例时允许强杀。"""
+        return bool(self.is_temp_instance and self.process
+                    and cancel_event is not None and self.active_cancel is cancel_event)
+
+    def force_restart(self, cancel_event=None) -> bool:
+        """强制终止当前 headless LO 并重置连接，下一次任务自动重连。
+        """
+        if not self.can_force_restart(cancel_event) or not self._restarting.is_set():
+            return False
+
+        proc = self.process
+        logger.warning(f"强制中断 UNO 实例 (PID {proc.pid})，取消正在转换的任务")
+        self._restarting.clear()
+        try:
+            # 先置失效状态，避免旧 worker 释放锁后新任务拿到死 proxy
+            self.desktop = None
+            self.local_ctx = None
+            self.process = None
+            self.active_cancel = None
+            try:
+                self._doc_cache.clear()
+                self._pending_forget.clear()
+            except Exception:
+                pass
+
+            if os.name == "posix":
+                try:
+                    os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            else:
+                # 需连同子进程树一起终止
+                subprocess.run(["taskkill", "/T", "/F", "/PID", str(proc.pid)],
+                               stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            try:
+                proc.wait(timeout=2)
+            except Exception:
+                pass
+
+            logger.info("UNO 实例已中断，后续任务将自动重连")
+            return True
+        except Exception as e:
+            logger.warning(f"终止 LO 进程异常: {e}")
+            return False
+        finally:
+            self._restarting.set()
 
     def __del__(self):
         self.shutdown()

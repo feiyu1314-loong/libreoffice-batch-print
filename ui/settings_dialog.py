@@ -677,8 +677,6 @@ class SettingsDialog(QDialog):
 
     def load_current_params(self):
         """加载当前选中文档的参数到UI"""
-        if self.current_item is None: return
-            
         if not self.current_item or not hasattr(self.current_item, 'params'): return
             
         p = self.current_item.params
@@ -889,18 +887,12 @@ class SettingsDialog(QDialog):
         target_items = []
         confirm_msg = ""
         if scope == 'single':
-            if self.current_item is None:
-                msg = _("SettingsDialog", "message_error_not_selected")
-                CustomMessageBox(QMessageBox.Icon.Warning,_("Common","error"),msg,None,self).exec()
-                return
-                
             if not self.current_item or self.current_item.file_type != target_type:
                 msg = _("SettingsDialog", "message_error_wrong_type",type=target_type)
                 CustomMessageBox(QMessageBox.Icon.Warning,_("Common","error"),msg,None,self).exec()
                 return 
                 
             target_ids = [self.current_item.file_path]
-            confirm_msg = _("SettingsDialog","message_confirm_single",type=target_type)
 
         elif scope == 'all':
             items = self.grouped_data.get(target_type, [])
@@ -933,7 +925,6 @@ class SettingsDialog(QDialog):
                 self.parent().update_file_params(f_path, params)
 
         # 成功反馈
-        
         msg = _("SettingsDialog","message_success_all",count=len(target_ids),type=target_type) if scope == 'all' else _("SettingsDialog","message_success_single")
         QMessageBox.information(self, _("Common","success"), msg)
         logger.info("Parameter applied successfully, close the dialog box")
